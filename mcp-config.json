@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "fish-audio": {
+      "command": "C:/Code/MCP/fish_audio_mcp/.venv/Scripts/python.exe",
+      "args": ["C:/Code/MCP/fish_audio_mcp/server.py"]
+    }
+  }
+}

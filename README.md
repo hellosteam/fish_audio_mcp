@@ -1,0 +1,95 @@
+# Fish Audio MCP
+
+通过本机的 MCP 客户端把文本合成为语音。服务以 `stdio` 方式运行，客户端负责启动 Python 进程。只传 `text` 即可生成 MP3，文件保存在项目的 `output/` 目录下。
+
+## 接入客户端
+
+### Codex（config.toml）
+
+在 Codex IDE 扩展中点击右上角齿轮，选择 **Codex Settings → Open config.toml**。Windows 上也可以直接打开 `%USERPROFILE%\.codex\config.toml`。Codex CLI 和 IDE 扩展共用这份[用户配置](https://developers.openai.com/codex/config-basic/)。
+
+将下面的配置段追加到文件末尾。如果已有 `[mcp_servers.fish-audio]`，请更新原段，避免重复定义。
+
+```toml
+[mcp_servers.fish-audio]
+command = "C:/Code/MCP/fish_audio_mcp/.venv/Scripts/python.exe"
+args = ["C:/Code/MCP/fish_audio_mcp/server.py"]
+tool_timeout_sec = 180
+```
+
+示例将单次工具调用的超时设为 180 秒，为长文本合成留出时间。服务会读取当前用户的 Windows 凭据，无需在 `config.toml` 中填写密钥。更多选项见 [Codex MCP 配置说明](https://developers.openai.com/codex/mcp/)。
+
+### 使用 mcpServers 的 JSON 客户端
+
+在支持 `mcpServers` 的客户端中，将 [mcp-config.json](mcp-config.json) 里的 `fish-audio` 项合并到现有配置中。下列路径适用于当前 Windows 工作区。若客户端提供表单，传输方式选 `stdio`，程序和参数分别填写 `command` 和 `args` 中的路径。
+
+```json
+{
+  "mcpServers": {
+    "fish-audio": {
+      "command": "C:/Code/MCP/fish_audio_mcp/.venv/Scripts/python.exe",
+      "args": ["C:/Code/MCP/fish_audio_mcp/server.py"]
+    }
+  }
+}
+```
+
+### 验证接入
+
+保存配置后重新加载客户端，确认 `fish-audio` 提供了 `text_to_speech` 工具。可以用这句话测试语音合成。
+
+> 用 Fish Audio 把「欢迎来到今天的节目」读出来，语速设为 0.9，生成 MP3 并给我文件路径。
+
+## 工具参数
+
+| 参数 | 默认值 | 用法 |
+| --- | --- | --- |
+| `text` | 必填 | 要朗读的文本，不能全为空白。文本会发送到 Fish Audio。 |
+| `reference_id` | 省略 | 可从 [Fish Audio 音色库](https://fish.audio/) 复制有权使用的音色 ID。省略时由服务选声。 |
+| `format` | `mp3` | 可选 `mp3`、`wav`、`opus`、`pcm`。PCM 是原始采样数据。 |
+| `speed` | `1.0` | 语速倍率，范围为 0.5 到 2.0。 |
+| `model` | `s3-pro-free` | 其他可选模型为 `s3-pro`、`s2.1-pro`、`s2-pro`、`drama-3`，会消耗付费额度。 |
+| `include_audio` | `false` | 设为 `true` 时，大小不超过 2 MiB 的文件还会以 MCP 音频块返回。 |
+
+工具调用示例
+
+```json
+{
+  "text": "欢迎来到今天的节目。",
+  "speed": 0.9,
+  "format": "mp3",
+  "include_audio": true
+}
+```
+
+每次成功调用都会生成一个独立文件。工具在文本和结构化结果中返回 `file_path`（服务所在机器的绝对路径）、`size_bytes`、`format`、`mime_type`、`model` 和 `audio_included`。大于 2 MiB 的音频仍会完整保存，`audio_included` 为 `false`。能否在对话中播放取决于客户端。
+
+默认模型面向开发和测试，有公平使用限制。服务仅在建立连接失败时重试一次，不会因限流自动切换到付费模型。可查阅 [Fish Audio 接口文档](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) 和 [计费及限制](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits)。
+
+## 安装与密钥管理
+
+当前机器已配置时可直接接入。迁移到新目录或新机器时，安装 Python 3.11 或更高版本和 `uv`，进入项目目录执行
+
+```powershell
+uv sync --frozen
+.\.venv\Scripts\python.exe credentials.py
+```
+
+第二条命令仅适用于 Windows。按提示输入密钥，输入时不回显。它会创建或更新当前用户 Windows 凭据管理器中的通用凭据 `fish_audio_mcp/FISH_API_KEY`。从同一 Windows 账户启动客户端即可使用。更换密钥时，重新执行第二条命令即可。
+
+所有平台均可通过服务进程的 `FISH_API_KEY` 环境变量提供密钥。该变量优先于 Windows 凭据，设置为空时会报告缺少密钥。不要将密钥写入项目文件、工具参数或对话。Linux 和 macOS 请将客户端的程序路径替换为项目下 `.venv/bin/python` 的绝对路径，并相应更新脚本路径。
+
+可通过服务进程的 `FISH_AUDIO_OUTPUT_DIR` 指定保存目录。相对路径以 `server.py` 所在目录为基准。
+
+## 验证与排错
+
+运行离线测试和代码检查
+
+```powershell
+uv run --frozen pytest -q
+uv run --frozen ruff check .
+```
+
+测试使用模拟 HTTP 响应和占位密钥，不消耗 API 额度。直接运行 `server.py` 时进程会等待客户端通过标准输入发送 MCP 消息。如果客户端没有发现工具，请检查两条绝对路径和所选的 Python 环境。
+
+遇到 HTTP 401 时检查密钥和环境变量，402 时检查账户余额及消费上限，429 时稍后重试。若出现网络错误，请确认服务进程可以通过 HTTPS 访问 `api.fish.audio`。
