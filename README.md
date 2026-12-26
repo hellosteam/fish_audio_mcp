@@ -4,7 +4,11 @@
 
 ## 简体中文
 
-通过本机的 MCP 客户端把文本合成为语音。服务以 `stdio` 方式运行，客户端负责启动 Python 进程。只传 `text` 即可生成 MP3，文件保存在项目的 `output/` 目录下。
+通过本机的 MCP 客户端把文本合成为语音。服务以 `stdio` 方式运行，客户端负责启动 Python 进程。配置好密钥后，只传 `text` 即可生成 MP3，文件保存在项目的 `output/` 目录下。
+
+> **免费模型也需要 Fish Audio API Key。** 如果服务找不到密钥，工具会在发送合成请求前报错。
+>
+> 调用本项目的 `text_to_speech` 时，省略 `model` 会默认使用 `s3-pro-free`，不扣 API 余额。配置或更换密钥不会改变默认模型。
 
 ### 接入客户端
 
@@ -23,7 +27,7 @@ args = ["C:/Code/MCP/fish_audio_mcp/server.py"]
 tool_timeout_sec = 180
 ```
 
-示例将单次工具调用的超时设为 180 秒，为长文本合成留出时间。服务会读取当前用户的 Windows 凭据，无需在 `config.toml` 中填写密钥。更多选项见 [Codex MCP 配置说明](https://developers.openai.com/codex/mcp/)。
+示例将单次工具调用的超时设为 180 秒，为长文本合成留出时间。若未设置环境变量 `FISH_API_KEY`，服务会读取当前用户保存在 Windows 凭据管理器中的密钥，无需在 `config.toml` 中填写。更多选项见 [Codex MCP 配置说明](https://developers.openai.com/codex/mcp/)。
 
 #### 使用 mcpServers 的 JSON 客户端
 
@@ -57,7 +61,7 @@ tool_timeout_sec = 180
 | `model` | `s3-pro-free` | 其他可选模型为 `s3-pro`、`s2.1-pro`、`s2-pro`、`drama-3`，会消耗付费额度。 |
 | `include_audio` | `false` | 设为 `true` 时，大小不超过 2 MiB 的文件还会以 MCP 音频块返回。 |
 
-工具调用示例
+下面的示例省略了 `model`。调用成功后，可在返回结果中看到 `"model": "s3-pro-free"`。
 
 ```json
 {
@@ -70,7 +74,9 @@ tool_timeout_sec = 180
 
 每次成功调用都会生成一个独立文件。工具在文本和结构化结果中返回 `file_path`（服务所在机器的绝对路径）、`size_bytes`、`format`、`mime_type`、`model` 和 `audio_included`。大于 2 MiB 的音频仍会完整保存，`audio_included` 为 `false`。能否在对话中播放取决于客户端。
 
-默认模型面向开发和测试，有公平使用限制。服务仅在建立连接失败时重试一次，不会因限流自动切换到付费模型。可查阅 [Fish Audio 接口文档](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) 和 [计费及限制](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits)。
+`s3-pro-free` 面向开发和测试，受[公平使用限制](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits)。本服务仅在建立连接失败时重试一次，不会因限流自动切换到付费模型。
+
+直接调用 [Fish Audio HTTP 接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) 时，省略 `model` 请求头会默认使用付费的 `s3-pro`。如需免费模型，请像本项目一样显式发送 `model: s3-pro-free`。
 
 ### 安装与密钥管理
 
@@ -106,7 +112,11 @@ uv run --frozen ruff check .
 
 [返回简体中文](#简体中文)
 
-Convert text to speech from your local MCP client. The client starts the Python server and communicates with it over `stdio`. Pass just `text` to generate an MP3 in the project's `output/` directory.
+Convert text to speech from your local MCP client. The client starts the Python server and communicates with it over `stdio`. Once you've configured your API key, pass just `text` to generate an MP3 in the project's `output/` directory.
+
+> **Even the free model requires a Fish Audio API key.** If the server can't find a key, the tool returns an error before sending a synthesis request.
+>
+> When you omit `model` from a `text_to_speech` call, this MCP server defaults to `s3-pro-free`, which uses no paid API credits. Setting or changing your key leaves the default model unchanged.
 
 ### Connect your MCP client
 
@@ -125,7 +135,7 @@ args = ["C:/Code/MCP/fish_audio_mcp/server.py"]
 tool_timeout_sec = 180
 ```
 
-The 180-second timeout gives each tool call time to synthesize longer passages. The server reads the current user's credentials from Windows Credential Manager, so you can leave the API key out of `config.toml`. For more options, see the [Codex MCP configuration guide](https://developers.openai.com/codex/mcp/).
+The 180-second timeout gives each tool call time to synthesize longer passages. If `FISH_API_KEY` is unset, the server reads the key saved in Windows Credential Manager for the current user. You can leave the key out of `config.toml`. For more options, see the [Codex MCP configuration guide](https://developers.openai.com/codex/mcp/).
 
 #### JSON clients that use mcpServers
 
@@ -159,7 +169,7 @@ Save the configuration and reload the client. Check that `fish-audio` lists the 
 | `model` | `s3-pro-free` | The other models (`s3-pro`, `s2.1-pro`, `s2-pro`, and `drama-3`) use paid credits. |
 | `include_audio` | `false` | Set to `true` to also return files up to 2 MiB as an MCP audio block. |
 
-Example tool call
+This example omits `model`. A successful call returns `"model": "s3-pro-free"` in the result.
 
 ```json
 {
@@ -172,7 +182,9 @@ Example tool call
 
 Each successful call saves a separate file. The tool returns `file_path` (the absolute path on the server machine), `size_bytes`, `format`, `mime_type`, `model`, and `audio_included` in both the text and structured results. Files larger than 2 MiB are saved in full with `audio_included` set to `false`. In-chat playback depends on your client.
 
-The default model is intended for development and testing and is subject to fair use limits. The server retries once only if it fails to establish a connection. It never switches to a paid model when rate-limited. See the [Fish Audio API reference](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) and [pricing and rate limits](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits).
+`s3-pro-free` is intended for development and testing and is subject to [fair use limits](https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits). The server retries once only if it fails to establish a connection. It never switches to a paid model when rate-limited.
+
+If you call the [Fish Audio HTTP API](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) directly and omit the `model` header, the API defaults to the paid `s3-pro` model. To use the free tier, send `model: s3-pro-free` explicitly, as this MCP server does.
 
 ### Installation and API keys
 
